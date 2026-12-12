@@ -1,0 +1,8 @@
+android/.gradle/
+android/build/
+android/*/build/
+android/build-out/
+android/local.properties
+.DS_Store
+ios/StrayScannerFork/build/
+xcuserdata/

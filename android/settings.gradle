@@ -1,0 +1,15 @@
+pluginManagement {
+    repositories { gradlePluginPortal(); google(); mavenCentral() }
+}
+
+rootProject.name = 'phone-scan-android'
+
+// :spacescan-core  = vendored copy of space-scan/android/core (same .sscan bundle, uploader, audio writer)
+//                    refresh with tools/sync-core.sh; do not edit here.
+// :phonecore       = phone-only logic (sweep train, sweep cutting, local file relay), plain Kotlin, tested on any JVM.
+// :app             = fork of Google's ARCore raw_depth_java sample (Apache-2.0) + the recorder. Needs the Android SDK,
+//                    so it is included only when one is configured (CI, Android Studio).
+include ':spacescan-core', ':phonecore'
+if (System.getenv('ANDROID_HOME') != null || System.getenv('ANDROID_SDK_ROOT') != null || file('local.properties').exists()) {
+    include ':app'
+}
