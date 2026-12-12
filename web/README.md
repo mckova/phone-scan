@@ -18,7 +18,7 @@ until the cloud verifies their SHA-256, then are deleted. Upload = the native ap
 light `.sscan`, then chunked PUT per file in priority order. Without a server the scan can be saved
 as one zip.
 
-The cloud server must allow the page's origin (CORS), or serve these files itself.
+The cloud serves these files at /app/ when SPACESCAN_WEB_APP_DIR points here (same origin), or allows the page origin via SPACESCAN_CORS_ORIGINS (space-scan ffab63d). Scans without geometry (iPhone) are accepted: no rooms, sweeps analysed without position.
 
 Tests: `node web/test/core.test.mjs`. Checked 2026-12-12 in headless Chromium with a simulated
 microphone (16/16 sweeps found; upload to a local space-scan cloud verified every file).

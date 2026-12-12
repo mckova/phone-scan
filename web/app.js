@@ -272,7 +272,7 @@ class Scan {
 
   addNote(text, kind) {
     const pos = this.centrePoint();
-    this.notes.push({ id: 'n' + (this.notes.length + 1), position: pos || [0, 0, 0], kind, category: 'other', text, audio: null, photos: [], severity: null,
+    this.notes.push({ id: 'n' + (this.notes.length + 1), position: pos || null, kind, category: 'other', text, audio: null, photos: [], severity: null,
       t: +this.t().toFixed(3), author_role: null, author_id: null, material: null, tags: pos ? [] : ['no_position'] });
   }
 
