@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>סריקת טלפון</title>
+<meta name="theme-color" content="#1240e0">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b1020,#eef2ff);--zone:light-dark(#eef2ff,#141a2e);--acc:#1240e0;--warn:#ff7a1a;--mut:light-dark(#5a6275,#9aa3bb)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Rubik",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;overflow-x:clip}
+section{min-height:100%;display:flex;flex-direction:column}
+section[hidden]{display:none}
+header{background:var(--acc);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 18px 18px}
+header h1{margin:0;font-size:32px;line-height:1.05;font-weight:600}
+header p{margin:8px 0 0;opacity:.9}
+main{padding:18px;display:grid;gap:18px;max-width:640px;width:100%;margin:0 auto}
+h2{font-size:18px;margin:0 0 8px}
+ul{list-style:none;margin:0;padding:0}
+.rows li{display:flex;justify-content:space-between;gap:12px;padding:10px 12px;background:var(--zone);border-radius:10px;margin-bottom:6px}
+.rows li b{font-weight:500}
+.rows li.no b{color:var(--mut)}
+.rows li.ok b{color:var(--acc)}
+@media(prefers-color-scheme:dark){.rows li.ok b{color:#8aa6ff}}
+button{font:inherit;font-size:18px;min-height:48px;border:0;border-radius:12px;padding:10px 18px;background:var(--acc);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:inherit;border:1px solid currentColor;font-size:15px;min-height:40px;padding:6px 12px;margin-inline-start:6px}
+button.big{width:100%;font-size:20px;min-height:58px}
+button.stop{background:#d1243a}
+button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+input,select,textarea{font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--mut);background:var(--bg);color:var(--ink)}
+details{background:var(--zone);border-radius:12px;padding:12px}
+details summary{cursor:pointer;font-weight:500}
+details[open] summary{margin-bottom:10px}
+.muted{color:var(--mut)}
+#pending li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--zone);font-size:14px}
+/* scan screen */
+#scan{position:fixed;inset:0;background:#000;color:#fff}
+#cam,#gl{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#gl{pointer-events:none}
+.hud{position:relative;display:flex;flex-direction:column;justify-content:space-between;height:100%;padding:calc(12px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom))}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.stats div{background:rgba(10,13,24,.72);border-radius:10px;padding:6px 8px;text-align:center}
+.stats b{display:block;font-size:22px;line-height:1.1}
+.stats span{font-size:12px;opacity:.85}
+.hint{background:rgba(10,13,24,.72);border-radius:10px;padding:10px 12px;margin-top:8px;font-size:16px}
+.hint.quiet{background:var(--warn);color:#10223a;font-weight:500}
+.cross{position:absolute;top:50%;left:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.4)}
+.bar{display:flex;gap:10px}
+.bar button{flex:1}
+#scan-err{color:#ffb4b4}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:18px;z-index:5}
+.dlg[hidden]{display:none}
+.dlg>div{background:var(--bg);color:var(--ink);border-radius:16px;padding:18px;display:grid;gap:12px;width:min(520px,100%)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<section id="home">
+  <header>
+    <h1>סריקת טלפון</h1>
+    <p id="mode-line">בודקת מה הדפדפן מאפשר...</p>
+  </header>
+  <main>
+    <div>
+      <h2>מה נאסף בטלפון הזה</h2>
+      <ul class="rows" id="caps"></ul>
+    </div>
+    <button class="big" id="go">התחלת סריקה</button>
+    <div>
+      <h2>סריקות שמחכות להעלאה</h2>
+      <ul id="pending"></ul>
+    </div>
+    <details>
+      <summary>הגדרות שרת</summary>
+      <div style="display:grid;gap:10px">
+        <label>כתובת השרת<input id="url" type="url" inputmode="url" placeholder="https://..." autocomplete="off"></label>
+        <label>מפתח גישה<input id="token" type="password" autocomplete="off"></label>
+        <button class="ghost" id="save-set" style="justify-self:start">שמירה</button>
+        <p class="muted" id="home-msg" style="margin:0"></p>
+      </div>
+    </details>
+    <p class="muted" style="font-size:13px">הקבצים נשמרים בדפדפן עד שהשרת מאשר שקיבל אותם. אודיו מהטלפון לא משמש לאימון FOA.</p>
+  </main>
+</section>
+
+<section id="notice" hidden>
+  <header><h1>לפני שמתחילים</h1></header>
+  <main>
+    <p>במהלך הסריקה הטלפון מקליט קול ומשמיע צפצוף קצר כל 2 שניות. אם יש אנשים בדירה, צריך ליידע אותם שמקליטים.</p>
+    <p>בעשר השניות הראשונות עומדים בשקט: מקליטים את רעש הרקע של החדר.</p>
+    <p class="muted">הנתונים נשלחים לשרת של הפרויקט בלי כתובת הדירה.</p>
+    <button class="big" id="agree">הבנתי, מתחילים</button>
+    <button class="ghost" id="cancel" style="justify-self:start">חזרה</button>
+  </main>
+</section>
+
+<section id="scan" hidden>
+  <video id="cam" playsinline muted></video>
+  <canvas id="gl"></canvas>
+  <div class="cross" aria-hidden="true"></div>
+  <div class="hud">
+    <div>
+      <div class="stats">
+        <div><b id="st-time">0:00</b><span>זמן</span></div>
+        <div><b id="st-sweeps">0</b><span>סוויפים</span></div>
+        <div><b id="st-points">0</b><span>נקודות</span></div>
+        <div><b id="st-notes">0</b><span>הערות</span></div>
+      </div>
+      <div class="hint" id="hint">מתחילים...</div>
+      <p id="scan-err"></p>
+    </div>
+    <div class="bar">
+      <button id="note" class="ghost" style="color:#fff;font-size:18px;min-height:56px">הערה במרכז</button>
+      <button id="stop" class="stop">סיום</button>
+    </div>
+  </div>
+  <div class="dlg" id="note-dlg" hidden>
+    <div>
+      <h2>הערה על מה שבמרכז המסך</h2>
+      <label>סוג<select id="note-kind"><option value="defect">ליקוי</option><option value="material">חומר</option><option value="sound">צליל</option><option value="note">הערה</option></select></label>
+      <label>טקסט<textarea id="note-text" rows="3"></textarea></label>
+      <div class="bar"><button id="note-ok">הוספה</button><button id="note-cancel" class="ghost">ביטול</button></div>
+    </div>
+  </div>
+</section>
+
+<section id="done" hidden>
+  <header><h1>הסריקה נשמרה</h1></header>
+  <main>
+    <ul class="rows" id="sum"></ul>
+    <input type="hidden" id="sum-id">
+    <button class="big" id="up">העלאה לענן</button>
+    <button class="ghost" id="save" style="justify-self:start">שמירה כקובץ</button>
+    <p id="up-msg" class="muted"></p>
+    <button class="ghost" id="back" style="justify-self:start">למסך הבית</button>
+  </main>
+</section>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
