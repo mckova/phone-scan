@@ -87,7 +87,7 @@ final class CloudClient implements RelayUploader.Cloud {
         return new RelayUploader.CloudState(j.optLong("received", 0), j.optBoolean("verified", false));
     }
 
-    private static String path(String name) {
+    private static String path(String name) throws java.io.UnsupportedEncodingException {
         StringBuilder b = new StringBuilder();
         for (String part : name.split("/")) {
             if (b.length() > 0) b.append('/');
