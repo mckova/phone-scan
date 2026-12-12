@@ -126,3 +126,15 @@ fun SoundTag.answered(choice: String?): SoundTag = when {
     else -> copy(source = choice, origin = "auto_corrected", confidence = 1.0)
 }
 
+
+
+/** The device's tag button (MRK1, short press): a tag at that moment, shown as a confirmation with
+ *  the chips so the user can say what it was (or leave it as a plain mark). */
+object Marks {
+    fun tag(seq: Int, tScan: Double, kind: Int): SoundTag? =
+        if (kind != 1) null else SoundTag("m$seq", tScan, tScan, "unknown", origin = "button")
+    fun confirmation(tScan: Double): String {
+        val s = tScan.toInt().coerceAtLeast(0)
+        return "סומן רגע · %d:%02d".format(s / 60, s % 60)
+    }
+}

@@ -115,7 +115,11 @@ data class Author(val id: String, val role: AuthorRole)
 
 /** Phone video. intrinsics = fx, fy, cx, cy in pixels at width x height (ARCore Camera.getImageIntrinsics or
  *  Camera2 LENS_INTRINSIC_CALIBRATION); the camera pose per frame is the trajectory at that frame's time. */
-data class VideoInfo(val file: String, val t0ScanS: Double, val intrinsics: DoubleArray? = null, val width: Int = 0, val height: Int = 0)
+data class VideoInfo(val file: String, val t0ScanS: Double, val intrinsics: DoubleArray? = null, val width: Int = 0, val height: Int = 0,
+                     val frameTimes: String? = null) // media file: float64 scan seconds, one per video frame
+
+/** Room noise for acceptance A2: a file of its own, or a span of a continuous stream (phone-only scans). */
+data class AmbientAudio(val file: String, val tStartS: Double? = null, val durationS: Double? = null)
 
 class ScanBundleWriter(
     private val device: String,
@@ -146,6 +150,7 @@ class ScanBundleWriter(
         video: VideoInfo? = null, // phone video (relayed like device files); first frame on scan time
         soundTags: List<SoundTag> = emptyList(), // tagged during the recording: user chips, button marks, auto candidates
         recordingNotice: RecordingNotice? = null,
+        ambient: AmbientAudio? = null,
     ) {
         require(points.size % 4 == 0)
         ZipOutputStream(file.outputStream().buffered()).use { z ->
@@ -155,7 +160,7 @@ class ScanBundleWriter(
                     "suggested" to (g.suggested?.let { str(it) } ?: "null"), "text" to str(g.text),
                     "direction_device" to (g.directionDevice?.joinToString(",", "[", "]") ?: "null")))
             } + "]").toByteArray())
-            z.entry("manifest.json", manifest(consent, author, addon, clockUtcT0, audio, thermal.firstOrNull(), deviceFiles, video, recordingNotice).toByteArray())
+            z.entry("manifest.json", manifest(consent, author, addon, clockUtcT0, audio, thermal.firstOrNull(), deviceFiles, video, recordingNotice, ambient).toByteArray())
             val buf = ByteBuffer.allocate(points.size * 4).order(ByteOrder.LITTLE_ENDIAN)
             buf.asFloatBuffer().put(points)
             z.entry("points.bin", buf.array())
@@ -223,7 +228,8 @@ class ScanBundleWriter(
 
     private fun manifest(consent: Pair<Boolean, Boolean>, author: Author?, addon: AddonInfo?, clockUtcT0: String?,
                          audio: Map<String, String>, th: ThermalSample?,
-                         deviceFiles: List<AddonSession.DeviceFile>, video: VideoInfo?, notice: RecordingNotice?) = obj(
+                         deviceFiles: List<AddonSession.DeviceFile>, video: VideoInfo?, notice: RecordingNotice?,
+                         ambient: AmbientAudio?) = obj(
         mapOf(
             "format_version" to str(FORMAT_VERSION),
             "device" to str(device),
@@ -248,10 +254,12 @@ class ScanBundleWriter(
                 obj(mapOf("name" to str(it.name), "size" to it.size.toString(), "sha256" to str(it.sha256), "tier" to it.tier.toString()))
             } + "]") else emptyMap())
             + (video?.let { mapOf("video" to obj(mapOf("file" to str(it.file), "t0_scan_s" to it.t0ScanS.toString(),
-                "clock" to str("elapsedRealtimeNanos"),
+                "clock" to str("elapsedRealtimeNanos"), "frame_times" to (it.frameTimes?.let { f -> str(f) } ?: "null"),
                 "intrinsics" to (it.intrinsics?.let { k -> obj(mapOf("fx" to k[0].toString(), "fy" to k[1].toString(),
                     "cx" to k[2].toString(), "cy" to k[3].toString(), "width" to it.width.toString(), "height" to it.height.toString())) } ?: "null")))) }
-                ?: emptyMap<String, String>()),
+                ?: emptyMap<String, String>())
+            + (ambient?.let { a -> mapOf("ambient_audio" to str(a.file)) + (if (a.tStartS != null && a.durationS != null)
+                mapOf("ambient_audio_span" to "[${a.tStartS}, ${a.durationS}]") else emptyMap()) } ?: emptyMap()),
     )
 
     private fun noteJson(n: Note) = obj(

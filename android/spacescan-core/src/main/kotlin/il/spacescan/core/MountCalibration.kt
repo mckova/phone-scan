@@ -61,6 +61,33 @@ object MountCalibration {
         return Result(r, t, sqrt(rot.sumOf { it * it } / rot.size), sqrt(dist.sumOf { it * it } / dist.size), views.size, cond)
     }
 
+    /** Quick re-check after the box is put back on (magnet ring: it may sit turned a little each time).
+     *  One or two views of the target are enough: the stored LiDAR -> camera is tested on them. */
+    data class Check(val rotDeg: Double, val distMm: Double, val views: Int) {
+        val ok get() = rotDeg < 0.5 && distMm < 5.0
+    }
+
+    fun check(r: Array<DoubleArray>, t: DoubleArray, views: List<View>): Check {
+        require(views.isNotEmpty())
+        val rot = views.map { v -> Math.toDegrees(acos(dot(v.camera.n, mul(r, v.lidar.n)).coerceIn(-1.0, 1.0))) }
+        val dist = views.map { v -> abs(v.camera.d - v.lidar.d - dot(v.camera.n, t)) * 1000 }
+        return Check(rot.sorted()[rot.size / 2], dist.sorted()[dist.size / 2], views.size)
+    }
+
+    /** A ring mount turns about its own axis, i.e. about the phone's back normal = the rear camera's
+     *  optical axis (camera Z). From >= 2 views, solve only that angle (closed form) and keep t.
+     *  Returns the corrected R and its check; if that is still not ok, run the full calibration. */
+    fun reattach(r: Array<DoubleArray>, t: DoubleArray, views: List<View>): Pair<Array<DoubleArray>, Check> {
+        require(views.size >= 2) { "two views of the target after re-attaching" }
+        var s = 0.0; var c = 0.0
+        for (v in views) { val a = mul(r, v.lidar.n); val b = v.camera.n
+            s += a[0] * b[1] - a[1] * b[0]; c += a[0] * b[0] + a[1] * b[1] }
+        val th = Math.atan2(s, c)
+        val rz = arrayOf(doubleArrayOf(Math.cos(th), -Math.sin(th), 0.0), doubleArrayOf(Math.sin(th), Math.cos(th), 0.0), doubleArrayOf(0.0, 0.0, 1.0))
+        val r2 = Array(3) { i -> DoubleArray(3) { j -> (0..2).sumOf { k -> rz[i][k] * r[k][j] } } }
+        return r2 to check(r2, t, views)
+    }
+
     /** box -> camera from (LiDAR -> camera) and the unit profile's (box -> LiDAR). */
     fun compose(rA: Array<DoubleArray>, tA: DoubleArray, rB: Array<DoubleArray>, tB: DoubleArray): Pair<Array<DoubleArray>, DoubleArray> {
         val r = Array(3) { i -> DoubleArray(3) { j -> (0..2).sumOf { rA[i][it] * rB[it][j] } } }

@@ -162,7 +162,8 @@ final class PhoneScanSession {
                       "noise_suppression": "off", "agc": "off", "echo_cancellation": "off",
                       "stereo_layout": audio.stereoLayout ?? "mono", "capture_kind": "phone_only"],
             "device_files": deviceFiles,
-        ].merging(video.map { ["video": $0] } ?? [:]) { a, _ in a }
+        ].merging(ambientSpan().map { ["ambient_audio": "media/audio/s0_seg_0001.wav", "ambient_audio_span": $0] as [String: Any] } ?? [:]) { a, _ in a }
+        .merging(video.map { ["video": $0] } ?? [:]) { a, _ in a }
         // light bundle
         let bundle = workDir.appendingPathComponent("bundle.sscan")
         let z = try ZipWriter(url: bundle)
@@ -178,6 +179,14 @@ final class PhoneScanSession {
         if !streams.isEmpty { try z.add("audio_streams.json", data: try json(streams)) }
         try z.close()
         return Result(bundle: bundle, sweeps: acoustic.count, points: fusion.count, files: deviceFiles.count)
+    }
+
+    /// Room noise (CADABRA N2): the start of the continuous recording, before the first sweep. [start in file s, duration s].
+    private func ambientSpan() -> [Double]? {
+        guard let h0 = audio.firstSampleHost else { return nil }
+        let end = (audio.sweepStartsHost().first ?? (h0 + Double(audio.framesWritten) / SweepAudio.fs)) - 0.05
+        let dur = min(SweepAudio.ambientS, end - h0)
+        return dur >= 1 ? [0, dur] : nil
     }
 
     static func modelId() -> String {

@@ -1,5 +1,6 @@
 package il.phonescan.core
 
+import il.spacescan.core.AmbientAudio
 import il.spacescan.core.AudioStreamWriter
 import il.spacescan.core.Author
 import il.spacescan.core.DepthFrame
@@ -101,10 +102,18 @@ class PhoneScanSession(private val workDir: File, private val device: String, pr
         for (s in segments) File(audioDir, s.file.substringAfterLast('/')).copyTo(File(filesRoot, s.file), overwrite = true)
         audioDir.deleteRecursively()
         // video frame times (float64 scan seconds, one per tracked camera frame) next to the video
+        val frameTimesName = videoFile?.let { it.substringBeforeLast('/') + "/frame_times.bin" }
         if (videoFile != null) {
             val b = ByteBuffer.allocate(frameTimes.size * 8).order(ByteOrder.LITTLE_ENDIAN)
             frameTimes.forEach { b.putDouble(it) }
-            File(filesRoot, videoFile.substringBeforeLast('/') + "/frame_times.bin").apply { parentFile.mkdirs() }.writeBytes(b.array())
+            File(filesRoot, frameTimesName!!).apply { parentFile.mkdirs() }.writeBytes(b.array())
+        }
+        // room noise (CADABRA N2): the start of the continuous recording, before the first sweep
+        val seg0 = segments.firstOrNull()
+        val ambient = seg0?.let { s0 ->
+            val end = (sweepStarts.firstOrNull() ?: (s0.tStart + s0.frames.toDouble() / s0.sampleRate)) - 0.05
+            val dur = minOf(DeviceSchedule.AMBIENT_S, end - s0.tStart)
+            if (dur >= 1.0) AmbientAudio(s0.file, 0.0, dur) else null
         }
         val lf = LocalFiles(filesRoot)
         val dev = lf.list().map { lf.describe(it.name, it.tier) }
@@ -114,8 +123,8 @@ class PhoneScanSession(private val workDir: File, private val device: String, pr
             bundle, pts, notes = notes.toList(), trajectory = trajectory, acoustic = cuts.map { it.event },
             consent = consent, author = author, clockUtcT0 = utcT0, audio = audio.manifest(),
             audioStreams = segments, audioFormat = "capsules", deviceFiles = dev,
-            video = videoFile?.let { VideoInfo(it, frameTimes.firstOrNull() ?: 0.0, videoIntrinsics, videoSize.first, videoSize.second) },
-            recordingNotice = notice)
+            video = videoFile?.let { VideoInfo(it, frameTimes.firstOrNull() ?: 0.0, videoIntrinsics, videoSize.first, videoSize.second, frameTimesName) },
+            recordingNotice = notice, ambient = ambient)
         return Result(bundle, cuts.size, pts.size / 4, dev.size, lf.pendingBytes())
     }
 }

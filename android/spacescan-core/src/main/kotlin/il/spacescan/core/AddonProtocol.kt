@@ -238,6 +238,13 @@ object AddonCommands {
     fun scanStop(id: Int) = """{"cmd":"scan_stop","id":$id}"""
     fun filesList(id: Int) = """{"cmd":"files_list","id":$id}"""
     fun fileGet(id: Int, name: String, offset: Long, length: Int) = """{"cmd":"file_get","id":$id,"name":"$name","offset":$offset,"length":$length}"""
+    /** Status LED, app-level states only (the device itself shows sweep blink, tag, low battery and
+     *  "data waiting on the microSD"): "room_end" (green), "attention" (e.g. mount re-check needed),
+     *  "auto" (back to the device's own states). */
+    fun led(id: Int, state: String): String {
+        require(state in setOf("room_end", "attention", "auto")) { "unknown LED state" }
+        return """{"cmd":"led","id":$id,"state":"$state"}"""
+    }
     fun fileDelete(id: Int, name: String) = """{"cmd":"file_delete","id":$id,"name":"$name"}"""
 
     /** Minimal field reader for the replies (flat JSON, no nesting needed). */
