@@ -17,6 +17,7 @@ jobs:
         with: { name: web-app, path: web }
   android:
     runs-on: ubuntu-latest
+    permissions: { contents: write }
     defaults: { run: { working-directory: android } }
     steps:
       - uses: actions/checkout@v4
@@ -36,6 +37,13 @@ jobs:
         with:
           name: phone-only-sample-bundle
           path: android/build-out/
+      - name: Publish the APK as a release (phone download link)
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cp app/build/outputs/apk/debug/*.apk phone-scan.apk
+          gh release delete android-latest --yes --cleanup-tag || true
+          gh release create android-latest phone-scan.apk --title "Android app (latest build)" --notes "Debug build of ${GITHUB_SHA::7}. Open on the phone, download phone-scan.apk, allow install from this source." --latest
 
   ios:
     runs-on: macos-latest
