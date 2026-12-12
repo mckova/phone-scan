@@ -8,4 +8,8 @@ dependencies {
     testImplementation 'org.jetbrains.kotlin:kotlin-test'
 }
 
-test { useJUnitPlatform() }
+test {
+    useJUnitPlatform()
+    environment 'PHONESCAN_BUNDLE_OUT', System.getenv('PHONESCAN_BUNDLE_OUT') ?: ''
+    testLogging { events 'passed', 'failed'; exceptionFormat 'full'; showStandardStreams true }
+}

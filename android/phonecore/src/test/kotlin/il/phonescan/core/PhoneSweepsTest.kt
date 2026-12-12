@@ -108,7 +108,7 @@ class PhoneSweepsTest {
      * Output path: env PHONESCAN_BUNDLE_OUT (written to a temp dir when unset).
      */
     @Test fun `phone-only scan session writes a bundle the cloud can take`() {
-        val out = System.getenv("PHONESCAN_BUNDLE_OUT")?.let { File(it) } ?: File(Files.createTempDirectory("b").toFile(), "phone.sscan")
+        val out = System.getenv("PHONESCAN_BUNDLE_OUT")?.takeIf { it.isNotEmpty() }?.let { File(it) } ?: File(Files.createTempDirectory("b").toFile(), "phone.sscan")
         val work = Files.createTempDirectory("scan").toFile()
         val s = PhoneScanSession(work, "Pixel 8 Pro (simulated)", "ARCore raw depth")
         s.bootNowNs = { 5_000_000_000_000L + 61_000_000_000L }
