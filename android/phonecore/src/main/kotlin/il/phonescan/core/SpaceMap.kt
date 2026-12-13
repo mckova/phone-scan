@@ -21,10 +21,15 @@ import kotlin.math.sqrt
  * downward band; a direction counts as seen once there are surface voxels in it within [maxRangeM].
  * The sky never returns depth, so upward directions are not required (outdoors would never finish).
  */
-class SpaceMap(val voxelM: Float = 0.02f, val maxRangeM: Float = 8f) {
-    private class Vox(var x: Float, var y: Float, var z: Float, var r: Float, var g: Float, var b: Float, var n: Int)
-
-    private val vox = HashMap<Long, Vox>(1 shl 16)
+class SpaceMap(val voxelM: Float = 0.02f, val maxRangeM: Float = 8f, val maxVoxels: Int = 3_000_000) {
+    // voxel store without per-voxel objects (~50 bytes a voxel): open-addressing key -> index, data in flat arrays
+    private var keys = LongArray(1 shl 17) { EMPTY }
+    private var idx = IntArray(1 shl 17)
+    private var data = FloatArray(6 * 65536) // x y z r g b per voxel
+    private var cnt = IntArray(65536)
+    private var n = 0
+    /** True once [maxVoxels] is reached: existing voxels still refine, new ones are not added (memory guard). */
+    var full = false; private set
     private val pending = FloatArrayList()
     private val cells = HashMap<Long, Int>() // 10 cm top-down cells (x, z) -> voxel count
     private var station = floatArrayOf(Float.NaN, 0f, 0f)
@@ -37,7 +42,18 @@ class SpaceMap(val voxelM: Float = 0.02f, val maxRangeM: Float = 8f) {
     var minZ = Float.POSITIVE_INFINITY; private set
     var maxZ = Float.NEGATIVE_INFINITY; private set
 
-    val size: Int get() = synchronized(this) { vox.size }
+    val size: Int get() = synchronized(this) { n }
+
+    private fun slot(k: Long): Int {
+        var h = ((k * -0x61c8864680b583ebL) ushr 40).toInt() and (keys.size - 1)
+        while (true) { val c = keys[h]; if (c == EMPTY || c == k) return h; h = (h + 1) and (keys.size - 1) }
+    }
+
+    private fun grow() {
+        val ok = keys; val oi = idx
+        keys = LongArray(ok.size * 2) { EMPTY }; idx = IntArray(ok.size * 2)
+        for (i in ok.indices) if (ok[i] != EMPTY) { val s = slot(ok[i]); keys[s] = ok[i]; idx[s] = oi[i] }
+    }
 
     private fun key(i: Int, j: Int, k: Int): Long =
         ((i.toLong() and 0x1FFFFF) shl 42) or ((j.toLong() and 0x1FFFFF) shl 21) or (k.toLong() and 0x1FFFFF)
@@ -47,14 +63,20 @@ class SpaceMap(val voxelM: Float = 0.02f, val maxRangeM: Float = 8f) {
     fun add(x: Float, y: Float, z: Float, r: Float, g: Float, b: Float) {
         val i = floor(x / voxelM).toInt(); val j = floor(y / voxelM).toInt(); val k = floor(z / voxelM).toInt()
         val kk = key(i, j, k)
-        val v = vox[kk]
-        if (v != null) {
-            val n = v.n + 1
-            v.x += (x - v.x) / n; v.y += (y - v.y) / n; v.z += (z - v.z) / n
-            v.r += (r - v.r) / n; v.g += (g - v.g) / n; v.b += (b - v.b) / n; v.n = n
+        val sl = slot(kk)
+        if (keys[sl] != EMPTY) {
+            val v = idx[sl]; val o = v * 6; val c = cnt[v] + 1; cnt[v] = c
+            data[o] += (x - data[o]) / c; data[o + 1] += (y - data[o + 1]) / c; data[o + 2] += (z - data[o + 2]) / c
+            data[o + 3] += (r - data[o + 3]) / c; data[o + 4] += (g - data[o + 4]) / c; data[o + 5] += (b - data[o + 5]) / c
             return
         }
-        vox[kk] = Vox(x, y, z, r, g, b, 1)
+        if (n >= maxVoxels) { full = true; return }
+        keys[sl] = kk; idx[sl] = n
+        if (n * 6 + 6 > data.size) { data = data.copyOf(data.size * 2); cnt = cnt.copyOf(cnt.size * 2) }
+        val o = n * 6
+        data[o] = x; data[o + 1] = y; data[o + 2] = z; data[o + 3] = r; data[o + 4] = g; data[o + 5] = b; cnt[n] = 1
+        n++
+        if (n * 2 > keys.size) grow()
         pending.add(x, y, z, r, g, b)
         if (x < minX) minX = x; if (x > maxX) maxX = x
         if (y < minY) minY = y; if (y > maxY) maxY = y
@@ -62,6 +84,12 @@ class SpaceMap(val voxelM: Float = 0.02f, val maxRangeM: Float = 8f) {
         val ck = key(floor(x / 0.1f).toInt(), 0, floor(z / 0.1f).toInt())
         cells[ck] = (cells[ck] ?: 0) + 1
         mark(x, y, z)
+    }
+
+    /** [count] points interleaved x y z r g b (one depth frame), under one lock. */
+    @Synchronized
+    fun addBatch(p: FloatArray, count: Int) {
+        for (i in 0 until count) { val o = i * 6; add(p[o], p[o + 1], p[o + 2], p[o + 3], p[o + 4], p[o + 5]) }
     }
 
     /** New voxels since the last call, interleaved x y z r g b, for the GPU buffer. */
@@ -87,7 +115,7 @@ class SpaceMap(val voxelM: Float = 0.02f, val maxRangeM: Float = 8f) {
         if (!station[0].isNaN() && hypot(x - station[0], z - station[2]) < 1.5f) return false
         station = floatArrayOf(x, y, z)
         level.fill(false); down.fill(false)
-        for (v in vox.values) mark(v.x, v.y, v.z)
+        for (v in 0 until n) mark(data[v * 6], data[v * 6 + 1], data[v * 6 + 2])
         return true
     }
 
@@ -118,7 +146,7 @@ class SpaceMap(val voxelM: Float = 0.02f, val maxRangeM: Float = 8f) {
 
     /** Bounding box sides (x, y = height, z), metres. */
     @Synchronized fun extent(): FloatArray =
-        if (vox.isEmpty()) floatArrayOf(0f, 0f, 0f) else floatArrayOf(maxX - minX, maxY - minY, maxZ - minZ)
+        if (n == 0) floatArrayOf(0f, 0f, 0f) else floatArrayOf(maxX - minX, maxY - minY, maxZ - minZ)
 
     /** Top-down cells (x, z centre) for the mini map. */
     @Synchronized
@@ -139,25 +167,29 @@ class SpaceMap(val voxelM: Float = 0.02f, val maxRangeM: Float = 8f) {
     @Synchronized
     fun writePly(file: File): Int {
         file.parentFile?.mkdirs()
-        val n = vox.size
         BufferedOutputStream(FileOutputStream(file), 1 shl 16).use { os ->
             os.write(("ply\nformat binary_little_endian 1.0\ncomment phone-scan SpaceMap ${voxelM * 100} cm voxels, metres, z up\n" +
                 "element vertex $n\nproperty float x\nproperty float y\nproperty float z\n" +
                 "property uchar red\nproperty uchar green\nproperty uchar blue\nend_header\n").toByteArray())
             val b = ByteBuffer.allocate(15).order(ByteOrder.LITTLE_ENDIAN)
-            for (v in vox.values) {
+            for (v in 0 until n) {
+                val o = v * 6
                 b.clear()
-                b.putFloat(v.x); b.putFloat(-v.z); b.putFloat(v.y)
-                b.put((v.r.coerceIn(0f, 1f) * 255).roundToInt().toByte())
-                b.put((v.g.coerceIn(0f, 1f) * 255).roundToInt().toByte())
-                b.put((v.b.coerceIn(0f, 1f) * 255).roundToInt().toByte())
+                b.putFloat(data[o]); b.putFloat(-data[o + 2]); b.putFloat(data[o + 1])
+                b.put((data[o + 3].coerceIn(0f, 1f) * 255).roundToInt().toByte())
+                b.put((data[o + 4].coerceIn(0f, 1f) * 255).roundToInt().toByte())
+                b.put((data[o + 5].coerceIn(0f, 1f) * 255).roundToInt().toByte())
                 os.write(b.array(), 0, 15)
             }
         }
         return n
     }
 
+    /** All voxels, interleaved x y z r g b (world, y up): to rebuild the GPU buffer after the GL context is lost. */
+    @Synchronized fun all(): FloatArray = data.copyOf(n * 6)
+
     companion object {
+        private const val EMPTY = Long.MIN_VALUE
         /** Reads a PLY written by [writePly]: interleaved x y z r g b floats (z up), for the model viewer. */
         fun readPly(file: File): FloatArray {
             val bytes = file.readBytes()

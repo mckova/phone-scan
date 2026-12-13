@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the scans folder can be shared (the 3D model file, when the user taps "send model"). -->
+<paths>
+  <files-path name="scans" path="scans/"/>
+</paths>

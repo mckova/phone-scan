@@ -39,6 +39,15 @@ class SpaceMapTest {
         assertTrue(abs(m.footprintM2() - 12.0) < 1.5, "footprint ${m.footprintM2()}")
     }
 
+    @Test fun manyVoxelsStayCompactAndStopAtTheCap() {
+        val m = SpaceMap(maxVoxels = 150_000)
+        for (a in 0 until 400) for (b in 0 until 500) m.add(a * 0.02f + 0.01f, 0.01f, b * 0.02f + 0.01f, 0.5f, 0.5f, 0.5f)
+        assertEquals(150_000, m.size); assertTrue(m.full)
+        m.add(0.011f, 0.01f, 0.011f, 1f, 1f, 1f) // an existing voxel still refines
+        assertEquals(150_000, m.size)
+        assertEquals(150_000 * 6, m.all().size)
+    }
+
     @Test fun nothingIsDroppedAndPlyRoundTrips() {
         val m = SpaceMap()
         m.add(1f, 2f, 3f, 1f, 0f, 0f); m.add(1.001f, 2f, 3f, 0f, 0f, 1f); m.add(5f, 0f, 0f, 0f, 1f, 0f)

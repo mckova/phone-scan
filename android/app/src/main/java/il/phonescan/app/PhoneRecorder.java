@@ -39,16 +39,18 @@ final class PhoneRecorder {
     final PhoneScanSession scan;
     private final PhoneAudio audio;
     private final PhoneSensors sensors;
+    final Keyframes keyframes;
     private long lastDepthTs = -1;
     private boolean videoRecording;
 
-    PhoneRecorder(Context ctx) throws IOException {
+    PhoneRecorder(Context ctx, String depthName) throws IOException {
         this.ctx = ctx;
         workDir = new File(ctx.getFilesDir(), "scans/" + UUID.randomUUID());
-        scan = new PhoneScanSession(workDir, Build.MANUFACTURER + " " + Build.MODEL + " (phone only)", "ARCore raw depth");
+        scan = new PhoneScanSession(workDir, Build.MANUFACTURER + " " + Build.MODEL + " (phone only)", depthName);
         scan.setBootNowNs(() -> SystemClock.elapsedRealtimeNanos());
         audio = new PhoneAudio(ctx, scan.getAudioDir(), scan::scanTime);
         sensors = new PhoneSensors(ctx, new File(scan.getFilesRoot(), "media/sensors/phone_sensors.jsonl"), scan::scanTime);
+        keyframes = new Keyframes(scan.getFilesRoot(), scan::scanTime);
     }
 
     /** The recording notice must have been shown before this (CADABRA v6 privacy). */
@@ -73,6 +75,7 @@ final class PhoneRecorder {
         com.google.ar.core.Pose p = cam.getPose();
         long ts = frame.getTimestamp();
         scan.onPose(ts, p.tx(), p.ty(), p.tz(), p.qx(), p.qy(), p.qz(), p.qw());
+        keyframes.onFrame(frame);
         try (Image depth = frame.acquireRawDepthImage16Bits(); Image conf = frame.acquireRawDepthConfidenceImage()) {
             if (depth.getTimestamp() == lastDepthTs) return; // reprojected old depth, not a new measurement
             lastDepthTs = depth.getTimestamp();
@@ -101,6 +104,9 @@ final class PhoneRecorder {
                 ci.getPrincipalPoint()[1], ci.getImageDimensions()[0], ci.getImageDimensions()[1]);
     }
 
+    /** Seconds since the scan started. */
+    double seconds() { return scan.scanTime(SystemClock.elapsedRealtimeNanos()); }
+
     /** Stops everything and writes the light bundle; the heavy files wait in workDir/files for the uploader. */
     PhoneScanSession.Result stop(Session session, RecordingNotice notice, boolean dataConsent, boolean occupantConsent) {
         if (videoRecording) {
@@ -108,6 +114,7 @@ final class PhoneRecorder {
         }
         List<Double> starts = audio.stop();
         sensors.stop();
+        keyframes.close();
         return scan.finish(new File(workDir, "bundle.sscan"), audio.info, audio.writer.getSegments(), starts,
                 SPEAKER_MIC_M, videoRecording ? VIDEO : null, null /* author: stamped by the cloud from the account */,
                 new Pair<>(dataConsent, occupantConsent), notice, new Pair<>(65.0, 50.0));

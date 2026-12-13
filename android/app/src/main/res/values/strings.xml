@@ -15,9 +15,11 @@
    limitations under the License.
 -->
 <resources>
-  <!-- Android app name. [CHAR_LIMIT=50]-->
-  <string name="app_name">סריקת טלפון</string>
-    <string name="start_scan">התחלת סריקה</string>
-    <string name="stop_scan">סיום סריקה</string>
-    <string name="add_note">הערה</string>
+  <string name="app_name">סריקת מרחב</string>
+  <string name="start_scan">סריקה חדשה</string>
+  <string name="finish_scan">סיום</string>
+  <string name="add_note">הערה</string>
+  <string name="view_model">רק המודל</string>
+  <string name="view_camera">מצלמה</string>
+  <string name="hint_start">מכוונים את הטלפון סביב. מה שנסרק נצבע ונשאר על המסך.</string>
 </resources>
