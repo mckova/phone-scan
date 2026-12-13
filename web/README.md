@@ -1,5 +1,15 @@
 # Web app (browser, no install)
 
+Live: https://mckova.github.io/phone-scan/ (GitHub Pages, deployed by .github/workflows/pages.yml).
+
+Flow (screens approved by May 2026-12-13): home (scans + status) -> pick room -> guided scan (scanned
+surfaces stay drawn, coverage %, arrow to the largest unseen wall gap, mini map; room can end at 90%)
+-> room done (outline, area, sides, ceiling height) -> next room or apartment summary. No server prompt:
+scans stay on the phone and upload by themselves once an admin sets a server in Settings.
+Signal: near-inaudible 18-20 kHz chirp every 2 s (May's choice; replaces the audible 150 Hz-15 kHz sweep).
+Keyframes (AR mode, WebXR camera-access): JPEG + view/projection matrices + 96x72 depth grid every 15 cm
+or 12 deg, indexed in media/keyframes/keyframes.jsonl, input for a 1:1 textured model in the cloud.
+
 Static files; serve over HTTPS (camera, mic and WebXR need a secure context).
 
 | | Android Chrome | iPhone Safari / other browsers |

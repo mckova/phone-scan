@@ -2,7 +2,8 @@
 // recording, 24-bit WAV, STORED zip, point voxels and the .sscan manifest pieces.
 // Same numbers as android/phonecore PhoneSweeps.kt (DeviceSchedule) and space-scan core Sweep.kt.
 
-export const SCHED = { F0: 150, F1: 15000, SWEEP_S: 0.5, PERIOD_S: 2.0, AMBIENT_S: 10, SR: 48000, PRE_ROLL_S: 0.005, WINDOW_S: 2.0, GAP_S: 1.495 };
+// Phone signal (May 2026-12-12): near-inaudible 18-20 kHz chirp instead of the add-on's audible 150 Hz-15 kHz sweep.
+export const SCHED = { F0: 18000, F1: 20000, SWEEP_S: 0.5, PERIOD_S: 2.0, AMBIENT_S: 10, SR: 48000, PRE_ROLL_S: 0.005, WINDOW_S: 2.0, GAP_S: 1.495 };
 
 /** Exponential sweep, 10 ms linear fades (space-scan core Sweep.kt). */
 export function sweep(sr = SCHED.SR, f0 = SCHED.F0, f1 = SCHED.F1, dur = SCHED.SWEEP_S) {
@@ -19,7 +20,7 @@ export function sweep(sr = SCHED.SR, f0 = SCHED.F0, f1 = SCHED.F1, dur = SCHED.S
 }
 
 /** One loop period: the sweep, then silence up to 2 s (PhoneSweeps.kt sweepPeriod, level 0.7). */
-export function sweepPeriod(sr = SCHED.SR, level = 0.7) {
+export function sweepPeriod(sr = SCHED.SR, level = 0.35) {
   const p = new Float32Array(Math.round(SCHED.PERIOD_S * sr));
   const s = sweep(sr);
   for (let i = 0; i < s.length; i++) p[i] = s[i] * level;
