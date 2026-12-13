@@ -29,14 +29,27 @@ android {
         // "AR Required" apps must declare minSdkVersion >= 24.
         minSdkVersion 26 // java.nio.file (bundle upload); ARCore raw depth phones are all newer
         targetSdkVersion 37
-        versionCode 2
-        versionName '0.2.0'
+        versionCode 3
+        versionName '0.3.0' + (System.getenv('GITHUB_SHA') ? '-' + System.getenv('GITHUB_SHA').take(7) : '')
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+    // One fixed signing key for test builds (committed on purpose; NOT a store key). Without it every CI run
+    // signs with a fresh debug key and Android refuses to install the new APK over the old one.
+    signingConfigs {
+        test {
+            storeFile file('phone-scan-test.keystore')
+            storePassword 'phonescan'
+            keyAlias 'phonescan'
+            keyPassword 'phonescan'
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.test
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

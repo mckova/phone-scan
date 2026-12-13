@@ -63,7 +63,9 @@ public final class HomeActivity extends AppCompatActivity {
         sv.addView(list);
         root.addView(sv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        TextView settings = text("הגדרות שרת (לא חובה)", 13, Color.argb(140, 255, 255, 255));
+        String ver = "";
+        try { ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
+        TextView settings = text("גרסה " + ver + " · הגדרות שרת (לא חובה)", 13, Color.argb(140, 255, 255, 255));
         settings.setGravity(Gravity.CENTER);
         settings.setPadding(0, px(10), 0, 0);
         settings.setOnClickListener(v -> askServer());

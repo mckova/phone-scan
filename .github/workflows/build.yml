@@ -41,9 +41,14 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          cp app/build/outputs/apk/debug/*.apk phone-scan.apk
+          v=$(grep -o "versionName '[0-9.]*'" app/build.gradle | grep -o "[0-9.]*[0-9]")
+          f="phone-scan-v$v-${GITHUB_SHA::7}.apk"   # new file name every build, so no phone or browser can serve an old copy
+          cp app/build/outputs/apk/debug/*.apk "$f"
+          cp "$f" phone-scan.apk
+          notes="Version $v (${GITHUB_SHA::7}). Open on the phone, download the .apk, allow install from this source."
+          gh release create "android-v$v-${GITHUB_SHA::7}" "$f" --title "Android app v$v (${GITHUB_SHA::7})" --notes "$notes" --latest
           gh release delete android-latest --yes --cleanup-tag || true
-          gh release create android-latest phone-scan.apk --title "Android app (latest build)" --notes "Debug build of ${GITHUB_SHA::7}. Open on the phone, download phone-scan.apk, allow install from this source." --latest
+          gh release create android-latest phone-scan.apk "$f" --title "Android app (latest build)" --notes "$notes" --latest=false
 
   ios:
     runs-on: macos-latest
