@@ -84,7 +84,7 @@ final class PhoneAudio {
     }
 
     private void startSweeps() {
-        float[] period = PhoneSweepsKt.sweepPeriod(fs, 0.7f);
+        float[] period = PhoneSweepsKt.sweepPeriod(fs, 0.35f);
         track = new AudioTrack.Builder()
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())

@@ -19,8 +19,10 @@ import kotlin.math.roundToInt
  * so the cloud deconvolves phone recordings exactly like add-on recordings.
  */
 object DeviceSchedule {
-    const val F0 = 150.0
-    const val F1 = 15_000.0
+    /** Phone signal band: near-inaudible 18-20 kHz chirp (May, 2026-12-12), not the add-on's audible 150 Hz-15 kHz
+     *  sweep. Same timing as the add-on. High band only: no room reverberation below 18 kHz is measured. */
+    const val F0 = 18_000.0
+    const val F1 = 20_000.0
     const val SWEEP_S = 0.5
     const val PERIOD_S = 2.0
     const val AMBIENT_S = 10.0

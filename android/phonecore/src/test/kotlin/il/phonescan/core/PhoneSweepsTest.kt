@@ -59,6 +59,13 @@ class PhoneSweepsTest {
         val cuts = SweepCutter(w.segments, dir).cut(starts, speakerMicM = 0.12)
         assertEquals(4, cuts.size)
         val sweep = SweepSignal.generate(DeviceSchedule.F0, DeviceSchedule.F1, DeviceSchedule.SWEEP_S, fs)
+        val quad = run { // same chirp, 90 degrees shifted (cos instead of sin), same fades
+            val r = kotlin.math.ln(DeviceSchedule.F1 / DeviceSchedule.F0); val d = DeviceSchedule.SWEEP_S
+            FloatArray(sweep.size) { i -> val t = i.toDouble() / fs
+                val ph = 2 * kotlin.math.PI * DeviceSchedule.F0 * d / r * (kotlin.math.exp(t * r / d) - 1)
+                val s0 = kotlin.math.sin(ph); if (kotlin.math.abs(s0) > 1e-3) (sweep[i] / s0 * kotlin.math.cos(ph)).toFloat()
+                else kotlin.math.cos(ph).toFloat() * (if (i < 480) i / 479f else if (i >= sweep.size - 480) (sweep.size - 1 - i) / 479f else 1f) }
+        }
         for (c in cuts) {
             val b = ByteBuffer.wrap(c.wav).order(ByteOrder.LITTLE_ENDIAN)
             assertEquals(2, b.getShort(22).toInt()); assertEquals(fs, b.getInt(24)); assertEquals(24, b.getShort(34).toInt())
@@ -71,8 +78,14 @@ class PhoneSweepsTest {
                 }
                 // brute-force matched filter around the expected lag (pre-roll + mic delay)
                 val expect = (DeviceSchedule.PRE_ROLL_S * fs).toInt() + intArrayOf(40, 50)[ch]
-                val lag = (expect - 50..expect + 50).maxBy { l -> (sweep.indices step 4).sumOf { i -> x[l + i] * sweep[i] } }
-                assertEquals(expect, lag, "channel $ch")
+                // 18-20 kHz is narrowband, so the raw correlation has several near-equal carrier peaks:
+                // take the envelope (in-phase + quadrature reference) to find the true arrival
+                val lag = (expect - 50..expect + 50).maxBy { l ->
+                    val c = sweep.indices.sumOf { i -> x[l + i] * sweep[i] }
+                    val q = sweep.indices.sumOf { i -> x[l + i] * quad[i] }
+                    c * c + q * q
+                }
+                assertTrue(kotlin.math.abs(expect - lag) <= 1, "channel $ch expected $expect but was $lag")
             }
             assertTrue(c.event.rawPeakDbfs!!.all { it in -10.0..-8.0 }, "${c.event.rawPeakDbfs}") // 0.7 x 0.5 = -9.1 dBFS
         }
